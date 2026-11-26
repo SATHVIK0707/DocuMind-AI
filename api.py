@@ -4,6 +4,7 @@ import hashlib
 import tempfile
 
 from pathlib import Path
+from typing import List
 from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
@@ -26,7 +27,6 @@ load_dotenv()
 
 BASE_DIR = Path(__file__).resolve().parent
 
-# Separate API database to protect your original Ollama database
 DATABASE_PATH = BASE_DIR / "database" / "api_faiss_index"
 MANIFEST_PATH = DATABASE_PATH / "processed_files.json"
 
@@ -47,7 +47,7 @@ processed_files = {}
 
 
 # ==========================================
-# INITIALIZE APPLICATION
+# APPLICATION LIFESPAN
 # ==========================================
 
 @asynccontextmanager
@@ -64,7 +64,7 @@ async def lifespan(app: FastAPI):
     if not hf_token:
         raise RuntimeError("HF_TOKEN is missing.")
 
-    # Initialize Groq
+    # Initialize Groq LLM
     llm = ChatGroq(
         model=LLM_MODEL,
         temperature=0,
@@ -78,7 +78,7 @@ async def lifespan(app: FastAPI):
         huggingfacehub_api_token=hf_token
     )
 
-    # Load existing API FAISS database
+    # Load existing FAISS database
     if (DATABASE_PATH / "index.faiss").exists():
 
         vectorstore = FAISS.load_local(
@@ -87,11 +87,11 @@ async def lifespan(app: FastAPI):
             allow_dangerous_deserialization=True
         )
 
-    # Load processed files
+    # Load processed file manifest
     if MANIFEST_PATH.exists():
 
-        with open(MANIFEST_PATH, "r") as f:
-            processed_files = json.load(f)
+        with open(MANIFEST_PATH, "r") as file:
+            processed_files = json.load(file)
 
     print("DocuMind AI API initialized!")
     print(f"LLM: {LLM_MODEL}")
@@ -162,11 +162,11 @@ def save_manifest():
 
     temp_path = MANIFEST_PATH.with_suffix(".tmp")
 
-    with open(temp_path, "w") as f:
+    with open(temp_path, "w") as file:
 
         json.dump(
             processed_files,
-            f,
+            file,
             indent=4
         )
 
@@ -179,13 +179,15 @@ def save_manifest():
 
 @app.post("/upload")
 async def upload_documents(
-    files: list[UploadFile] = File(...)
+    files: List[UploadFile] = File(
+        ...,
+        description="Select one or more PDF documents."
+    )
 ):
 
     global vectorstore
 
     if not files:
-
         raise HTTPException(
             status_code=400,
             detail="Upload at least one PDF."
@@ -204,6 +206,7 @@ async def upload_documents(
 
         filename = uploaded_file.filename or "unknown.pdf"
 
+        # Validate extension
         if not filename.lower().endswith(".pdf"):
 
             raise HTTPException(
@@ -213,6 +216,7 @@ async def upload_documents(
 
         file_bytes = await uploaded_file.read()
 
+        # Validate PDF signature
         if not file_bytes.startswith(b"%PDF-"):
 
             raise HTTPException(
@@ -222,12 +226,13 @@ async def upload_documents(
 
         file_hash = calculate_file_hash(file_bytes)
 
-        # Duplicate detection
+        # Check duplicate content
         if file_hash in processed_files.values():
 
             duplicates.append(filename)
             continue
 
+        # Check legacy manifest entries
         if (
             filename in processed_files
             and processed_files[filename] is None
@@ -236,6 +241,7 @@ async def upload_documents(
             duplicates.append(filename)
             continue
 
+        # Process PDF
         with tempfile.TemporaryDirectory() as temp_dir:
 
             pdf_path = Path(temp_dir) / "uploaded.pdf"
@@ -248,18 +254,20 @@ async def upload_documents(
                     str(pdf_path)
                 ).load()
 
-            except Exception as e:
+            except Exception as error:
 
                 raise HTTPException(
                     status_code=400,
-                    detail=f"Could not read {filename}: {str(e)}"
+                    detail=f"Could not read {filename}: {str(error)}"
                 )
 
+            # Add metadata
             for page in pages:
 
                 page.metadata["source"] = filename
                 page.metadata["file_hash"] = file_hash
 
+            # Split into chunks
             chunks = splitter.split_documents(pages)
 
             if not chunks:
@@ -272,28 +280,40 @@ async def upload_documents(
                 "hash": file_hash
             })
 
-    # Create or update FAISS
+    # ======================================
+    # CREATE OR UPDATE FAISS DATABASE
+    # ======================================
+
     if new_documents:
 
-        if vectorstore is None:
+        try:
 
-            vectorstore = FAISS.from_documents(
-                new_documents,
-                embeddings
+            if vectorstore is None:
+
+                vectorstore = FAISS.from_documents(
+                    new_documents,
+                    embeddings
+                )
+
+            else:
+
+                vectorstore.add_documents(new_documents)
+
+            DATABASE_PATH.mkdir(
+                parents=True,
+                exist_ok=True
             )
 
-        else:
+            vectorstore.save_local(
+                str(DATABASE_PATH)
+            )
 
-            vectorstore.add_documents(new_documents)
+        except Exception as error:
 
-        DATABASE_PATH.mkdir(
-            parents=True,
-            exist_ok=True
-        )
-
-        vectorstore.save_local(
-            str(DATABASE_PATH)
-        )
+            raise HTTPException(
+                status_code=500,
+                detail=f"Vector database processing failed: {str(error)}"
+            )
 
         # Update manifest
         for item in successful_files:
@@ -352,11 +372,11 @@ def ask_question(request: QuestionRequest):
 
         docs = retriever.invoke(question)
 
-    except Exception as e:
+    except Exception as error:
 
         raise HTTPException(
             status_code=502,
-            detail=f"Document retrieval failed: {str(e)}"
+            detail=f"Document retrieval failed: {str(error)}"
         )
 
     if not docs:
@@ -425,7 +445,7 @@ Answer:
 
 """)
 
-    # Generate response using Groq
+    # Generate response
     chain = prompt | llm
 
     try:
@@ -435,11 +455,11 @@ Answer:
             "question": question
         })
 
-    except Exception as e:
+    except Exception as error:
 
         raise HTTPException(
             status_code=502,
-            detail=f"AI response generation failed: {str(e)}"
+            detail=f"AI response generation failed: {str(error)}"
         )
 
     # Remove duplicate sources
