@@ -1,5 +1,12 @@
 📚 DocuMind AI
 
+![Python](https://img.shields.io/badge/Python-3.9-blue?logo=python)
+![LangChain](https://img.shields.io/badge/LangChain-Framework-green)
+![Streamlit](https://img.shields.io/badge/Streamlit-UI-FF4B4B?logo=streamlit)
+![FAISS](https://img.shields.io/badge/Vector_DB-FAISS-orange)
+![Ollama](https://img.shields.io/badge/LLM-Ollama-black)
+![License](https://img.shields.io/badge/License-MIT-yellow)
+
 Intelligent Multi-Document Assistant
 
 Upload. Understand. Ask. Discover.
