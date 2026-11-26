@@ -1,9 +1,14 @@
-ls -lb
 streamlit
 langchain
 langchain-core
 langchain-community
 langchain-ollama
-langchain-text-splitters
+langchain-groq
+langchain-huggingface
+huggingface_hub
+python-dotenv
+fastapi
+uvicorn
+python-multipart
 faiss-cpu
 pypdf
