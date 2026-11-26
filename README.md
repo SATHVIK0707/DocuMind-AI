@@ -8,6 +8,10 @@ DocuMind AI is an AI-powered multi-PDF document assistant that allows users to u
 
 Built using Python, LangChain, Ollama, FAISS and Streamlit, it uses Retrieval-Augmented Generation (RAG) to generate context-aware answers based on uploaded documents.
 
+## 🖥️ Application Demo
+
+![DocuMind AI Demo](screenshots/documind-demo.png)
+
 🚀 Features
 
 - Upload and process multiple PDF documents.
