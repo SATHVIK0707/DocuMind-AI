@@ -10,8 +10,4 @@ langchain-huggingface
 langchain-text-splitters
 huggingface-hub
 faiss-cpu
-<<<<<<< HEAD
 pypdf
-=======
-pypdf
->>>>>>> 8b10479 (Fix API configuration)
