@@ -13,7 +13,7 @@ from fastapi.openapi.utils import get_openapi
 from pydantic import BaseModel
 
 from langchain_groq import ChatGroq
-from langchain_huggingface import HuggingFaceEndpointEmbeddings
+from langchain_huggingface import HuggingFaceEmbeddings
 from langchain_community.document_loaders import PyPDFLoader
 from langchain_community.vectorstores import FAISS
 from langchain_text_splitters import RecursiveCharacterTextSplitter
@@ -57,13 +57,9 @@ async def lifespan(app: FastAPI):
     global llm, embeddings, vectorstore, processed_files
 
     groq_api_key = os.getenv("GROQ_API_KEY")
-    hf_token = os.getenv("HF_TOKEN")
 
     if not groq_api_key:
         raise RuntimeError("GROQ_API_KEY is missing.")
-
-    if not hf_token:
-        raise RuntimeError("HF_TOKEN is missing.")
 
     # Initialize Groq LLM
     llm = ChatGroq(
@@ -72,11 +68,15 @@ async def lifespan(app: FastAPI):
         api_key=groq_api_key
     )
 
-    # Initialize Hugging Face embeddings
-    embeddings = HuggingFaceEndpointEmbeddings(
-        model=EMBEDDING_MODEL,
-        task="feature-extraction",
-        huggingfacehub_api_token=hf_token
+    # Initialize local Hugging Face embeddings
+    embeddings = HuggingFaceEmbeddings(
+        model_name=EMBEDDING_MODEL,
+        model_kwargs={
+            "device": "cpu"
+        },
+        encode_kwargs={
+            "normalize_embeddings": True
+        }
     )
 
     # Load existing FAISS database
@@ -130,12 +130,11 @@ def custom_openapi():
         routes=app.routes
     )
 
-    upload_schema = schema.get(
-        "components", {}
-    ).get(
-        "schemas", {}
-    ).get(
-        "Body_upload_documents_upload_post"
+    upload_schema = (
+        schema
+        .get("components", {})
+        .get("schemas", {})
+        .get("Body_upload_documents_upload_post")
     )
 
     if upload_schema:
@@ -163,6 +162,7 @@ app.openapi = custom_openapi
 # ==========================================
 
 class QuestionRequest(BaseModel):
+
     question: str
 
 

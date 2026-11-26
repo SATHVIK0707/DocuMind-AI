@@ -12,3 +12,4 @@ uvicorn
 python-multipart
 faiss-cpu
 pypdf
+sentence-transformers
