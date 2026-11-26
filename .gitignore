@@ -1,0 +1,28 @@
+# Virtual Environment
+venv/
+.env
+.env.*
+
+# Python
+__pycache__/
+*.pyc
+*.pyo
+
+# Jupyter
+.ipynb_checkpoints/
+
+# Streamlit
+.streamlit/secrets.toml
+
+# Uploaded documents (may contain personal information)
+documents/
+*.pdf
+
+# FAISS database
+database/
+
+# OS files
+.DS_Store
+
+# Logs
+*.log
