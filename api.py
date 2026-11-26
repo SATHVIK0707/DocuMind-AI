@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 
 from dotenv import load_dotenv
 from fastapi import FastAPI, UploadFile, File, HTTPException
+from fastapi.openapi.utils import get_openapi
 from pydantic import BaseModel
 
 from langchain_groq import ChatGroq
@@ -113,6 +114,51 @@ app = FastAPI(
 
 
 # ==========================================
+# CUSTOM OPENAPI SCHEMA
+# FIX SWAGGER PDF FILE PICKER
+# ==========================================
+
+def custom_openapi():
+
+    if app.openapi_schema:
+        return app.openapi_schema
+
+    schema = get_openapi(
+        title=app.title,
+        version=app.version,
+        description=app.description,
+        routes=app.routes
+    )
+
+    upload_schema = schema.get(
+        "components", {}
+    ).get(
+        "schemas", {}
+    ).get(
+        "Body_upload_documents_upload_post"
+    )
+
+    if upload_schema:
+
+        upload_schema["properties"]["files"] = {
+            "type": "array",
+            "title": "Files",
+            "description": "Select one or more PDF documents.",
+            "items": {
+                "type": "string",
+                "format": "binary"
+            }
+        }
+
+    app.openapi_schema = schema
+
+    return app.openapi_schema
+
+
+app.openapi = custom_openapi
+
+
+# ==========================================
 # REQUEST MODEL
 # ==========================================
 
@@ -188,6 +234,7 @@ async def upload_documents(
     global vectorstore
 
     if not files:
+
         raise HTTPException(
             status_code=400,
             detail="Upload at least one PDF."
